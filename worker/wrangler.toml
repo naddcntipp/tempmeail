@@ -1,0 +1,8 @@
+name = "tempmail-inbound"
+main = "index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+WEBHOOK_URL = "https://APP-ANDA.example/api/webhooks/inbound/cloudflare"
+
+# Secret: npx wrangler secret put INBOUND_WEBHOOK_SECRET

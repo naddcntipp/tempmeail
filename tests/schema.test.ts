@@ -1,0 +1,69 @@
+import { PGlite } from "@electric-sql/pglite";
+import { readFileSync } from "node:fs";
+import { beforeAll, describe, expect, it } from "vitest";
+
+// Tiruan minimal skema bawaan Supabase.
+const stubs = `
+  create role anon; create role authenticated; create role service_role;
+  create schema auth; create table auth.users (id uuid primary key);
+  create function auth.uid() returns uuid language sql as $$ select nullif(current_setting('test.uid', true),'')::uuid $$;
+  grant usage on schema auth to authenticated;
+  create schema storage; create table storage.buckets (id text primary key, name text, public boolean);
+`;
+const db = new PGlite();
+
+beforeAll(async () => {
+  await db.exec(stubs);
+  for (const f of ["0001_init", "0002_admin"]) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
+  await db.exec(`insert into domains (name,status,is_active,is_default) values ('mail.example.com','verified',true,true)`);
+});
+
+const count = async (t: string) => (await db.query<{ n: number }>(`select count(*)::int n from ${t}`)).rows[0].n;
+const box = (local: string, expires: string) => db.query<{ id: string }>(
+  `insert into temporary_mailboxes (domain_id,local_part,expires_at) select id,$1,now()+$2::interval from domains returning id`, [local, expires]);
+
+describe("migration", () => {
+  it("menolak domain aktif yang belum terverifikasi", async () => {
+    await expect(db.exec(`insert into domains (name,is_active) values ('x.example.com',true)`)).rejects.toThrow();
+  });
+
+  it("menolak alamat ganda", async () => {
+    await box("alice", "1 hour");
+    await expect(box("alice", "1 hour")).rejects.toThrow();
+  });
+
+  it("membatasi rate", async () => {
+    const hit = async () => (await db.query<{ ok: boolean }>(`select hit_rate_limit('k',2,3600) ok`)).rows[0].ok;
+    expect([await hit(), await hit(), await hit()]).toEqual([true, true, false]);
+  });
+
+  it("purge menghapus email kedaluwarsa, mengantre file, dan menahan alamatnya", async () => {
+    const id = (await box("expired", "-1 hour")).rows[0].id;
+    const mail = (await db.query<{ id: string }>(
+      `insert into received_emails (mailbox_id,dedupe_key,sender_address,size_bytes) values ($1,'d','a@b.co',1) returning id`, [id])).rows[0].id;
+    await db.query(`insert into email_attachments (email_id,filename,content_type,size_bytes,storage_path) values ($1,'f','t',1,'p/1')`, [mail]);
+    await db.exec(`select purge_expired()`);
+    expect(await count("received_emails")).toBe(0);
+    expect(await count("storage_deletions")).toBe(1);
+    await expect(box("expired", "1 hour")).rejects.toThrow();
+  });
+
+  it("admin_stats menghitung dari email_events", async () => {
+    await db.exec(`insert into email_events (type) values ('mailbox_created'),('email_received'),('email_received')`);
+    const s = (await db.query<{ s: Record<string, number> }>(`select admin_stats() s`)).rows[0].s;
+    expect([s.mailboxes_created, s.emails_received, s.domains]).toEqual([1, 2, 1]);
+  });
+
+  it("RLS: anon ditolak, user hanya melihat profilnya", async () => {
+    const a = "11111111-1111-1111-1111-111111111111";
+    await db.exec(`insert into auth.users values ('${a}'), ('22222222-2222-2222-2222-222222222222')`);
+    await db.exec(`set role anon`);
+    await expect(db.query(`select * from received_emails`)).rejects.toThrow();
+    await expect(db.query(`select purge_expired()`)).rejects.toThrow();
+    await expect(db.query(`select admin_stats()`)).rejects.toThrow();
+    await db.exec(`reset role; set test.uid = '${a}'; set role authenticated`);
+    expect(await count("profiles")).toBe(1);
+    await expect(db.exec(`update profiles set role_id = 1`)).rejects.toThrow();
+    await db.exec(`reset role`);
+  });
+});
