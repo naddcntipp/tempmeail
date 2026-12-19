@@ -30,10 +30,10 @@ export async function body<T extends z.ZodType>(req: Request, schema: T): Promis
 // Daftar pengaturan yang boleh diubah beserta batas nilainya.
 const int = (min: number, max: number) => z.number().int().min(min).max(max);
 export const SETTINGS = {
-  mailbox_ttl_minutes: int(1, 10080),
+  mailbox_ttl_minutes: int(0, 525600),
   mailbox_max_lifetime_minutes: int(1, 43200),
   allow_extend: z.boolean(),
-  email_retention_hours: int(1, 720),
+  email_retention_hours: int(0, 87600),
   address_reuse_cooldown_days: int(0, 365),
   max_emails_per_mailbox: int(1, 1000),
   create_limit_per_hour: int(1, 1000),

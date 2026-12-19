@@ -36,7 +36,7 @@ export async function rateLimit(req: Request, scope: string, limit: number, wind
 }
 
 export type Mailbox = {
-  id: string; local_part: string; created_at: string; expires_at: string;
+  id: string; local_part: string; created_at: string; expires_at: string | null;
   realtime_key: string; domains: { name: string };
 };
 
@@ -47,7 +47,7 @@ export async function requireMailbox(req: Request): Promise<Mailbox> {
     .select("temporary_mailboxes(id,local_part,created_at,expires_at,deleted_at,realtime_key,domains(name))")
     .eq("token_hash", sha256(token)).maybeSingle());
   const box = row?.temporary_mailboxes as unknown as (Mailbox & { deleted_at: string | null }) | undefined;
-  if (!box || box.deleted_at || Date.parse(box.expires_at) <= Date.now())
+  if (!box || box.deleted_at || (box.expires_at && Date.parse(box.expires_at) <= Date.now()))
     throw new ApiError(401, "EXPIRED", "Inbox tidak ditemukan atau sudah kedaluwarsa");
   return box;
 }

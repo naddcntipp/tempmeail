@@ -14,7 +14,7 @@ const db = new PGlite();
 
 beforeAll(async () => {
   await db.exec(stubs);
-  for (const f of ["0001_init", "0002_admin"]) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
+  for (const f of ["0001_init", "0002_admin", "0003_unlimited"]) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   await db.exec(`insert into domains (name,status,is_active,is_default) values ('mail.example.com','verified',true,true)`);
 });
 
@@ -52,6 +52,15 @@ describe("migration", () => {
     await db.exec(`insert into email_events (type) values ('mailbox_created'),('email_received'),('email_received')`);
     const s = (await db.query<{ s: Record<string, number> }>(`select admin_stats() s`)).rows[0].s;
     expect([s.mailboxes_created, s.emails_received, s.domains]).toEqual([1, 2, 1]);
+  });
+
+  it("mailbox tanpa batas waktu dan retensi 0 tidak ikut dihapus", async () => {
+    const id = (await db.query<{ id: string }>(
+      `insert into temporary_mailboxes (domain_id,local_part,expires_at) select id,'forever',null from domains returning id`)).rows[0].id;
+    await db.query(`insert into received_emails (mailbox_id,dedupe_key,sender_address,size_bytes,received_at) values ($1,'old','a@b.co',1,now() - interval '400 days')`, [id]);
+    await db.exec(`select purge_expired()`);
+    expect(await count("received_emails")).toBe(1);
+    expect(await count("temporary_mailboxes")).toBeGreaterThan(0);
   });
 
   it("RLS: anon ditolak, user hanya melihat profilnya", async () => {

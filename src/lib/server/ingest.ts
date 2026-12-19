@@ -15,7 +15,7 @@ export async function ingest({ recipient, raw }: InboundMessage) {
   const box = must(await db().from("temporary_mailboxes")
     .select("id,realtime_key,domain_id,domains!inner(name,is_active)")
     .eq("local_part", local.split("+")[0]).eq("domains.name", domain).eq("domains.is_active", true)
-    .is("deleted_at", null).gt("expires_at", new Date().toISOString()).maybeSingle());
+    .is("deleted_at", null).or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).maybeSingle());
   if (!box) throw new InboundError(404, "mailbox tidak ada");
 
   const mail = await PostalMime.parse(raw);

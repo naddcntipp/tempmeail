@@ -1,7 +1,7 @@
 "use client";
 import { createClient } from "@supabase/supabase-js";
 import { Clock, Copy, Inbox, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, RequestError, type Box, type Domain, type Message, type Summary } from "@/lib/client";
 import { MessageView } from "./message-view";
 
@@ -36,12 +36,12 @@ export function TempMail() {
   useEffect(() => {
     try {
       const saved: Box[] = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-      const alive = saved.filter((b) => Date.parse(b.expiresAt) > Date.now());
+      const alive = saved.filter((b) => !b.expiresAt || Date.parse(b.expiresAt) > Date.now());
       setBoxes(alive);
       setActive(alive[0]?.address ?? "");
     } catch {}
     setReady(true);
-    api<Domain[]>("/domains").then((d) => { setDomains(d); setDomainId(d[0]?.id ?? ""); }).catch(fail);
+    api<Domain[]>("/domains").then((d) => { setDomains(d); setDomainId(""); }).catch(fail);
     setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
@@ -84,11 +84,19 @@ export function TempMail() {
 
   const create = () => run(async () => {
     const b = await api<Box>("/mailboxes", undefined, {
-      method: "POST", body: JSON.stringify({ localPart: name || undefined, domainId: domainId || undefined }),
+      method: "POST", body: JSON.stringify({ localPart: name || undefined, domainId: domainId || domains[Math.floor(Math.random() * domains.length)]?.id }),
     });
     setBoxes((prev) => [b, ...prev]);
     setActive(b.address);
     setName("");
+  });
+
+  // Saat web dibuka dan belum ada alamat tersimpan: buat otomatis (username acak, domain acak).
+  const auto = useRef(false);
+  useEffect(() => {
+    if (!ready || auto.current || domains.length === 0) return;
+    auto.current = true;
+    if (boxes.length === 0) void create();
   });
 
   const extend = () => run(async () => {
@@ -113,7 +121,8 @@ export function TempMail() {
     await refresh();
   });
 
-  const left = box ? Math.max(0, Math.floor((Date.parse(box.expiresAt) - now) / 1000)) : 0;
+  const unlimited = !!box && !box.expiresAt;
+  const left = box?.expiresAt ? Math.max(0, Math.floor((Date.parse(box.expiresAt) - now) / 1000)) : 0;
   const clock = [Math.floor(left / 3600), Math.floor((left % 3600) / 60), left % 60].map((n) => String(n).padStart(2, "0")).join(":");
 
   return (
@@ -126,8 +135,8 @@ export function TempMail() {
               <button className="btn btn-primary" aria-label="Salin" onClick={() => navigator.clipboard.writeText(box.address).then(() => notify("Alamat disalin"), fail)}><Copy size={16} /></button>
             </div>
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className={`flex items-center gap-1 ${left ? "text-emerald-600" : "text-rose-500"}`}><Clock size={14} />{left ? `Aktif ${clock}` : "Kedaluwarsa"}</span>
-              <button className="btn" onClick={extend} disabled={busy || !left}>Perpanjang</button>
+              <span className={`flex items-center gap-1 ${unlimited || left ? "text-emerald-600" : "text-rose-500"}`}><Clock size={14} />{unlimited ? "Tanpa batas waktu" : left ? `Aktif ${clock}` : "Kedaluwarsa"}</span>
+              {!unlimited && <button className="btn" onClick={extend} disabled={busy || !left}>Perpanjang</button>}
               <button className="btn" onClick={removeBox} disabled={busy}><Trash2 size={14} />Hapus</button>
               {boxes.length > 1 && (
                 <select className="field" value={active} onChange={(e) => setActive(e.target.value)} aria-label="Pindah inbox">
@@ -140,7 +149,7 @@ export function TempMail() {
         <div className="flex flex-col gap-2 sm:flex-row">
           <input className="field flex-1" placeholder="username (opsional)" value={name} maxLength={32} onChange={(e) => setName(e.target.value.toLowerCase())} />
           <select className="field" value={domainId} onChange={(e) => setDomainId(e.target.value)} aria-label="Domain">
-            {domains.length === 0 && <option value="">Belum ada domain aktif</option>}
+            <option value="">{domains.length ? "Domain acak" : "Belum ada domain aktif"}</option>
             {domains.map((d) => <option key={d.id} value={d.id}>@{d.name}</option>)}
           </select>
           <button className="btn btn-primary" onClick={create} disabled={busy || !domains.length}><Plus size={16} />Buat email</button>

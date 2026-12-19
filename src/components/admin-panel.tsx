@@ -14,8 +14,8 @@ type User = { id: string; email: string | null; role: number; suspended: boolean
 const ROLES: Record<number, string> = { 1: "Super Admin", 2: "Admin", 3: "Moderator", 4: "User" };
 const TABS = ["Statistik", "Domain", "Pengaturan", "Pengguna", "Blokir", "Log"] as const;
 const SETTING_LABELS: Record<string, string> = {
-  mailbox_ttl_minutes: "Masa aktif email (menit)", mailbox_max_lifetime_minutes: "Maks. umur total (menit)",
-  email_retention_hours: "Retensi email (jam)", address_reuse_cooldown_days: "Cooldown alamat (hari)",
+  mailbox_ttl_minutes: "Masa aktif email (menit, 0 = tanpa batas)", mailbox_max_lifetime_minutes: "Maks. umur total (menit)",
+  email_retention_hours: "Retensi email (jam, 0 = simpan selamanya)", address_reuse_cooldown_days: "Cooldown alamat (hari)",
   max_emails_per_mailbox: "Maks. email per inbox", create_limit_per_hour: "Batas pembuatan/jam per IP",
   max_attachment_bytes: "Maks. ukuran lampiran (byte)",
   allow_extend: "Izinkan perpanjangan", attachments_enabled: "Aktifkan lampiran", maintenance_mode: "Mode maintenance",

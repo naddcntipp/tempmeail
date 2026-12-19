@@ -25,7 +25,7 @@ export const POST = route(async (req) => {
   const inserted = await db().from("temporary_mailboxes").insert({
     domain_id: domain.id,
     local_part: localPart || randomLocalPart(),
-    expires_at: new Date(Date.now() + cfg.ttlMinutes * 60_000).toISOString(),
+    expires_at: cfg.ttlMinutes > 0 ? new Date(Date.now() + cfg.ttlMinutes * 60_000).toISOString() : null,
   }).select("id,local_part,created_at,expires_at,realtime_key,domains(name)").single();
   if (inserted.error?.code === "23505") throw new ApiError(409, "TAKEN", "Alamat sudah dipakai, pilih yang lain");
   const box = must(inserted) as unknown as Mailbox;

@@ -4,6 +4,7 @@ import { db, must, settings } from "@/lib/server/db";
 export const POST = route(async (req) => {
   await rateLimit(req, "write", 60, 60);
   const box = await requireMailbox(req);
+  if (!box.expires_at) return ok(presentMailbox(box)); // sudah tanpa batas waktu
   const cfg = await settings();
   if (!cfg.allowExtend) throw new ApiError(403, "DISABLED", "Perpanjangan dinonaktifkan admin");
   const cap = Date.parse(box.created_at) + cfg.maxLifetimeMinutes * 60_000;
