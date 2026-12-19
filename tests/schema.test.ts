@@ -14,7 +14,7 @@ const db = new PGlite();
 
 beforeAll(async () => {
   await db.exec(stubs);
-  for (const f of ["0001_init", "0002_admin", "0003_unlimited", "0004_rename"]) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
+  for (const f of ["0001_init", "0002_admin", "0003_unlimited", "0004_rename", "0005_reclaim"]) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   await db.exec(`insert into domains (name,status,is_active,is_default) values ('mail.example.com','verified',true,true)`);
 });
 
@@ -73,6 +73,18 @@ describe("migration", () => {
     expect((await db.query(`select 1 from received_emails where mailbox_id=$1`, [id])).rows.length).toBe(1);
     await expect(box("oldname", "1 hour")).rejects.toThrow();
     await expect(db.query(`select rename_mailbox($1,'alice',$2)`, [id, dom])).rejects.toThrow();
+  });
+
+  it("pemilik bisa kembali ke alamat lamanya, orang lain tidak", async () => {
+    const dom = (await db.query<{ id: string }>(`select id from domains limit 1`)).rows[0].id;
+    const a = (await box("rec-a", "1 hour")).rows[0].id;
+    const b = (await box("rec-b", "1 hour")).rows[0].id;
+    await db.query(`insert into received_emails (mailbox_id,dedupe_key,sender_address,size_bytes) values ($1,'rec1','a@b.co',1)`, [a]);
+    await db.query(`select rename_mailbox($1,'rec-a2',$2)`, [a, dom]);
+    await expect(db.query(`select rename_mailbox($1,'rec-a',$2)`, [b, dom])).rejects.toThrow();
+    await db.query(`select rename_mailbox($1,'rec-a',$2)`, [a, dom]);
+    expect((await db.query<{ local_part: string }>(`select local_part from temporary_mailboxes where id=$1`, [a])).rows[0].local_part).toBe("rec-a");
+    expect((await db.query(`select 1 from received_emails where mailbox_id=$1 and dedupe_key='rec1'`, [a])).rows.length).toBe(1);
   });
 
   it("RLS: anon ditolak, user hanya melihat profilnya", async () => {
