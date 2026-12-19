@@ -39,7 +39,7 @@ export function AdminPanel() {
   }, []);
   const say = (e: unknown) => setMsg(e instanceof Error ? e.message : "Terjadi kesalahan");
 
-  if (signedIn === null) return <p className="p-8 text-center text-slate-500">Memuat…</p>;
+  if (signedIn === null) return <p className="p-8 text-center text-slate-600 dark:text-slate-300">Memuat…</p>;
   if (!signedIn) return <Login onError={say} msg={msg} />;
 
   return (
@@ -86,17 +86,17 @@ function Login({ onError, msg }: { onError: (e: unknown) => void; msg: string })
 function StatsTab({ call, say }: Tab) {
   const [s, setS] = useState<Stats | null>(null);
   useEffect(() => { call<Stats>("/stats").then(setS, say); }, [call, say]);
-  if (!s) return <p className="text-slate-500">Memuat…</p>;
+  if (!s) return <p className="text-slate-600 dark:text-slate-300">Memuat…</p>;
   const cards: [string, number][] = [["Email dibuat", s.mailboxes_created], ["Email diterima", s.emails_received], ["Inbox aktif", s.active_mailboxes], ["Domain", s.domains], ["Pengguna", s.users]];
   const max = Math.max(1, ...s.daily.map((d) => d.emails + d.mailboxes));
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {cards.map(([t, n]) => <div key={t} className="card"><p className="text-sm text-slate-500">{t}</p><p className="text-2xl font-bold">{n}</p></div>)}
+        {cards.map(([t, n]) => <div key={t} className="card"><p className="text-sm text-slate-600 dark:text-slate-300">{t}</p><p className="text-2xl font-bold">{n}</p></div>)}
       </div>
       <div className="card">
-        <h2 className="mb-3 font-semibold">Aktivitas 14 hari <span className="text-xs font-normal text-slate-500">(biru: inbox dibuat, hijau: email diterima)</span></h2>
-        {s.daily.length === 0 ? <p className="text-slate-500">Belum ada aktivitas.</p> : (
+        <h2 className="mb-3 font-semibold">Aktivitas 14 hari <span className="text-xs font-normal text-slate-600 dark:text-slate-300">(biru: inbox dibuat, hijau: email diterima)</span></h2>
+        {s.daily.length === 0 ? <p className="text-slate-600 dark:text-slate-300">Belum ada aktivitas.</p> : (
           <div className="flex h-40 items-end gap-1">
             {s.daily.map((d) => (
               <div key={d.day} className="flex flex-1 flex-col justify-end" title={`${d.day}: ${d.mailboxes} dibuat, ${d.emails} diterima`}>
@@ -132,12 +132,12 @@ function DomainsTab({ call, say }: Tab) {
         <select className="field" value={provider} onChange={(e) => setProvider(e.target.value)}><option value="cloudflare">Cloudflare</option><option value="mailgun">Mailgun</option></select>
         <button className="btn btn-primary">Tambah domain</button>
       </form>
-      {list?.length === 0 && <p className="text-slate-500">Belum ada domain.</p>}
+      {list?.length === 0 && <p className="text-slate-600 dark:text-slate-300">Belum ada domain.</p>}
       {list?.map((d) => (
         <div key={d.id} className="card space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <strong className="mr-auto">{d.name}</strong>
-            <span className="text-xs text-slate-500">{d.email_providers?.kind} · {d.status}{d.is_default && " · default"}</span>
+            <span className="text-xs text-slate-600 dark:text-slate-300">{d.email_providers?.kind} · {d.status}{d.is_default && " · default"}</span>
             <button className="btn" onClick={() => act(async () => {
               const r = await call<{ verified: boolean }>(`/domains/${d.id}/verify`, { method: "POST" });
               if (!r.verified) say(new Error("Belum lolos: pastikan record ownership dan MX sudah terpasang, lalu tunggu propagasi DNS."));
@@ -149,7 +149,7 @@ function DomainsTab({ call, say }: Tab) {
           <div className="overflow-x-auto"><table className="w-full text-left text-xs">
             <thead><tr><th>Tipe</th><th>Host</th><th>Nilai</th><th>Status</th></tr></thead>
             <tbody>{d.domain_dns_records.map((r) => (
-              <tr key={r.id} className="border-t border-slate-100 align-top dark:border-slate-800">
+              <tr key={r.id} className="border-t border-white/30 align-top dark:border-white/10">
                 <td className="py-1 pr-2">{r.type}</td><td className="pr-2 break-all">{r.host}</td><td className="pr-2 break-all">{r.expected_value}</td>
                 <td className={r.status === "ok" ? "text-emerald-600" : r.status === "unchecked" ? "text-slate-400" : "text-rose-500"}>{r.status}</td>
               </tr>))}</tbody>
@@ -163,7 +163,7 @@ function DomainsTab({ call, say }: Tab) {
 function SettingsTab({ call, say, setMsg }: Tab & { setMsg: (s: string) => void }) {
   const [v, setV] = useState<Record<string, number | boolean> | null>(null);
   useEffect(() => { call<Record<string, number | boolean>>("/settings").then(setV, say); }, [call, say]);
-  if (!v) return <p className="text-slate-500">Memuat…</p>;
+  if (!v) return <p className="text-slate-600 dark:text-slate-300">Memuat…</p>;
   return (
     <form className="card space-y-3" onSubmit={(e) => { e.preventDefault(); call("/settings", post(v, "PUT")).then(() => setMsg("Pengaturan disimpan"), say); }}>
       {Object.entries(SETTING_LABELS).map(([k, label]) => typeof v[k] === "boolean" ? (
@@ -183,7 +183,7 @@ function UsersTab({ call, say }: Tab) {
   useEffect(() => { void load(); }, [load]);
   const patch = (id: string, change: object) => call("/users", post({ id, ...change }, "PATCH")).then(load, say);
   return (
-    <div className="card divide-y divide-slate-100 dark:divide-slate-800">
+    <div className="card divide-y divide-white/30 dark:divide-white/10">
       {list?.map((u) => (
         <div key={u.id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
           <span className="mr-auto break-all">{u.email ?? u.id}{u.suspended && " (ditangguhkan)"}</span>
@@ -192,7 +192,7 @@ function UsersTab({ call, say }: Tab) {
           </select>
           <button className="btn" onClick={() => patch(u.id, { suspended: !u.suspended })}>{u.suspended ? "Pulihkan" : "Tangguhkan"}</button>
         </div>
-      )) ?? <p className="text-slate-500">Memuat…</p>}
+      )) ?? <p className="text-slate-600 dark:text-slate-300">Memuat…</p>}
     </div>
   );
 }
@@ -208,8 +208,8 @@ function BlockedTab({ call, say }: Tab) {
         <input className="field flex-1" placeholder="spam@contoh.com atau contoh.com" value={p} onChange={(e) => setP(e.target.value)} required />
         <button className="btn btn-primary">Blokir</button>
       </form>
-      <div className="card divide-y divide-slate-100 dark:divide-slate-800">
-        {list?.length === 0 && <p className="text-slate-500">Belum ada yang diblokir.</p>}
+      <div className="card divide-y divide-white/30 dark:divide-white/10">
+        {list?.length === 0 && <p className="text-slate-600 dark:text-slate-300">Belum ada yang diblokir.</p>}
         {list?.map((b) => (
           <div key={b.pattern} className="flex items-center justify-between py-2 text-sm"><span className="break-all">{b.pattern}</span>
             <button className="btn" onClick={() => call("/blocked", post({ pattern: b.pattern }, "DELETE")).then(load, say)}>Lepas</button></div>
@@ -222,7 +222,7 @@ function BlockedTab({ call, say }: Tab) {
 function LogsTab({ call, say }: Tab) {
   const [d, setD] = useState<{ admin: { id: number; action: string; target: string | null; created_at: string }[]; webhook: { id: number; provider: string; outcome: string; detail: string | null; created_at: string }[] } | null>(null);
   useEffect(() => { call<NonNullable<typeof d>>("/logs").then(setD, say); }, [call, say]);
-  if (!d) return <p className="text-slate-500">Memuat…</p>;
+  if (!d) return <p className="text-slate-600 dark:text-slate-300">Memuat…</p>;
   const t = (s: string) => new Date(s).toLocaleString("id-ID");
   return (
     <div className="grid gap-4 md:grid-cols-2">

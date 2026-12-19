@@ -26,9 +26,9 @@ export function MessageView({ message: m, token, onBack, onDelete, onError }: Pr
         <button className="btn" onClick={onDelete}><Trash2 size={14} />Hapus</button>
       </div>
       <h3 className="text-lg font-semibold break-words">{m.subject || "(tanpa subjek)"}</h3>
-      <p className="text-sm break-all text-slate-500">{m.fromName} &lt;{m.from}&gt; · {new Date(m.receivedAt).toLocaleString("id-ID")}</p>
+      <p className="text-sm break-all text-slate-600 dark:text-slate-300">{m.fromName} &lt;{m.from}&gt; · {new Date(m.receivedAt).toLocaleString("id-ID")}</p>
       {m.html ? (
-        <iframe title="Isi email" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={frame(m.html)} className="h-96 w-full rounded-xl border border-slate-200 bg-white dark:border-slate-700" />
+        <iframe title="Isi email" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={frame(m.html)} className="h-96 w-full rounded-2xl border border-white/60 bg-white shadow-inner dark:border-white/10" />
       ) : (
         <pre className="font-sans text-sm break-words whitespace-pre-wrap">{m.text}</pre>
       )}

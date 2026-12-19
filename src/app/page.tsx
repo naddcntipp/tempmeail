@@ -21,31 +21,31 @@ export default function Home() {
   return (
     <div className="mx-auto max-w-5xl px-4">
       <nav className="flex items-center justify-between py-4">
-        <span className="text-lg font-bold">Temp<span className="text-sky-600">Mail</span></span>
+        <span className="text-lg font-bold">Temp<span className="text-sky-600 dark:text-sky-300">Mail</span></span>
         <ThemeToggle />
       </nav>
       <header className="py-6 text-center">
-        <h1 className="text-3xl font-bold sm:text-4xl">Email sementara, <span className="text-emerald-600">instan</span></h1>
-        <p className="mt-2 text-slate-500">Lindungi email utama Anda dari spam.</p>
+        <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">Email sementara, <span className="text-emerald-600 dark:text-emerald-300">instan</span></h1>
+        <p className="mt-2 text-slate-600 dark:text-slate-300">Lindungi email utama Anda dari spam.</p>
       </header>
       <TempMail />
       <section className="mt-12 grid gap-4 sm:grid-cols-3">
         {steps.map(([t, d], i) => (
-          <div key={t} className="card"><p className="font-semibold text-sky-600">{i + 1}. {t}</p><p className="mt-1 text-sm text-slate-500">{d}</p></div>
+          <div key={t} className="card"><p className="font-semibold text-sky-600 dark:text-sky-300">{i + 1}. {t}</p><p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{d}</p></div>
         ))}
       </section>
       <section className="mt-12 grid gap-4 sm:grid-cols-3">
         {perks.map(([t, d]) => (
-          <div key={t} className="card"><p className="font-semibold text-emerald-600">{t}</p><p className="mt-1 text-sm text-slate-500">{d}</p></div>
+          <div key={t} className="card"><p className="font-semibold text-emerald-600 dark:text-emerald-300">{t}</p><p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{d}</p></div>
         ))}
       </section>
       <section className="mt-12 space-y-2">
         <h2 className="text-xl font-bold">FAQ</h2>
         {faq.map(([q, a]) => (
-          <details key={q} className="card"><summary className="cursor-pointer font-medium">{q}</summary><p className="mt-2 text-sm text-slate-500">{a}</p></details>
+          <details key={q} className="card"><summary className="cursor-pointer font-medium">{q}</summary><p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{a}</p></details>
         ))}
       </section>
-      <footer className="py-10 text-center text-sm text-slate-500">Dilarang dipakai untuk spam, phishing, penipuan, atau aktivitas ilegal.</footer>
+      <footer className="py-10 text-center text-sm text-slate-600 dark:text-slate-300">Dilarang dipakai untuk spam, phishing, penipuan, atau aktivitas ilegal.</footer>
     </div>
   );
 }

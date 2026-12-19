@@ -67,17 +67,19 @@ export function TempMail() {
     }
   }, [token, drop, fail]);
 
-  // Realtime broadcast, dengan polling 15 detik sebagai cadangan.
+  // Realtime broadcast, dengan polling 8 detik sebagai cadangan.
   useEffect(() => {
     setMails(null);
     setOpen(null);
     if (!token || !channelKey) return;
     void refresh();
-    const poll = setInterval(() => { if (!document.hidden) void refresh(); }, 15000);
+    const poll = setInterval(() => { if (!document.hidden) void refresh(); }, 8000);
+    const onVis = () => { if (!document.hidden) void refresh(); };
+    document.addEventListener("visibilitychange", onVis);
     const channel = supabase?.channel(channelKey)
       .on("broadcast", { event: "new-email" }, () => { notify("Email baru masuk"); void refresh(); })
       .subscribe();
-    return () => { clearInterval(poll); if (channel) void supabase?.removeChannel(channel); };
+    return () => { clearInterval(poll); document.removeEventListener("visibilitychange", onVis); if (channel) void supabase?.removeChannel(channel); };
   }, [token, channelKey, refresh, notify]);
 
   async function run(task: () => Promise<void>) {
@@ -164,7 +166,7 @@ export function TempMail() {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <code className="min-w-0 flex-1 truncate rounded-xl bg-sky-50 px-3 py-3 text-base font-semibold dark:bg-slate-800">{box.address}</code>
+                <code className="addr">{box.address}</code>
                 <button className="btn btn-primary" aria-label="Salin" onClick={() => navigator.clipboard.writeText(box.address).then(() => notify("Alamat disalin"), fail)}><Copy size={16} /></button>
                 <button className="btn" aria-label="Ganti alamat" onClick={startEdit} disabled={!domains.length}><Pencil size={16} /></button>
               </div>
@@ -183,7 +185,7 @@ export function TempMail() {
           </>
         ) : (
           <div className="space-y-3 text-center">
-            <p className="text-slate-500">{domains.length ? "Belum ada alamat aktif." : "Belum ada domain aktif."}</p>
+            <p className="text-slate-600 dark:text-slate-300">{domains.length ? "Belum ada alamat aktif." : "Belum ada domain aktif."}</p>
             <button className="btn btn-primary" onClick={create} disabled={busy || !domains.length}><Plus size={16} />Buat email</button>
           </div>
         )}
@@ -198,20 +200,20 @@ export function TempMail() {
           {open ? (
             <MessageView message={open} token={box.token} onBack={() => setOpen(null)} onDelete={() => removeMail(open.id)} onError={fail} />
           ) : mails === null ? (
-            <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-14 animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />)}</div>
+            <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-14" />)}</div>
           ) : mails.length === 0 ? (
-            <p className="py-10 text-center text-slate-500">Menunggu email masuk…</p>
+            <p className="py-10 text-center text-slate-600 dark:text-slate-300">Menunggu email masuk…</p>
           ) : (
-            <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            <ul className="space-y-1">
               {mails.map((m) => (
                 <li key={m.id}>
-                  <button className="w-full py-3 text-left" onClick={() => read(m.id)}>
+                  <button className="mail-row" onClick={() => read(m.id)}>
                     <span className="flex justify-between gap-2 text-sm">
                       <span className={`truncate ${m.read ? "" : "font-bold"}`}>{m.fromName || m.from}</span>
                       <time className="shrink-0 text-slate-400">{new Date(m.receivedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</time>
                     </span>
                     <span className="block truncate">{m.subject || "(tanpa subjek)"}</span>
-                    <span className="block truncate text-sm text-slate-500">{m.preview}</span>
+                    <span className="block truncate text-sm text-slate-600 dark:text-slate-300">{m.preview}</span>
                   </button>
                 </li>
               ))}
@@ -219,7 +221,7 @@ export function TempMail() {
           )}
         </section>
       )}
-      {toast && <div role="status" className="fixed inset-x-4 bottom-4 z-10 mx-auto max-w-sm rounded-xl bg-slate-900 px-4 py-3 text-center text-sm text-white shadow-lg dark:bg-white dark:text-slate-900">{toast}</div>}
+      {toast && <div role="status" className="fixed inset-x-4 bottom-4 z-10 mx-auto max-w-sm card !rounded-2xl !py-3 text-center text-sm font-medium">{toast}</div>}
     </main>
   );
 }
