@@ -2,7 +2,7 @@ import { TempMail } from "@/components/temp-mail";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 const steps = [
-  ["Buat alamat", "Pilih username dan domain, atau biarkan dibuat acak."],
+  ["Buat alamat", "Alamat dibuat otomatis. Klik ikon pena untuk mengganti username atau domain."],
   ["Pakai di mana perlu", "Salin alamat untuk pendaftaran atau uji coba."],
   ["Baca di sini", "Email masuk muncul otomatis, lalu terhapus setelah kedaluwarsa."],
 ];

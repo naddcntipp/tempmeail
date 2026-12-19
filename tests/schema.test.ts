@@ -14,7 +14,7 @@ const db = new PGlite();
 
 beforeAll(async () => {
   await db.exec(stubs);
-  for (const f of ["0001_init", "0002_admin", "0003_unlimited"]) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
+  for (const f of ["0001_init", "0002_admin", "0003_unlimited", "0004_rename"]) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   await db.exec(`insert into domains (name,status,is_active,is_default) values ('mail.example.com','verified',true,true)`);
 });
 
@@ -61,6 +61,18 @@ describe("migration", () => {
     await db.exec(`select purge_expired()`);
     expect(await count("received_emails")).toBe(1);
     expect(await count("temporary_mailboxes")).toBeGreaterThan(0);
+  });
+
+  it("ganti alamat menjaga email, menahan alamat lama, dan menolak alamat terpakai", async () => {
+    const id = (await box("oldname", "1 hour")).rows[0].id;
+    await db.query(`insert into received_emails (mailbox_id,dedupe_key,sender_address,size_bytes) values ($1,'r1','a@b.co',1)`, [id]);
+    const dom = (await db.query<{ id: string }>(`select id from domains limit 1`)).rows[0].id;
+    await db.query(`select rename_mailbox($1,'newname',$2)`, [id, dom]);
+    const row = (await db.query<{ local_part: string }>(`select local_part from temporary_mailboxes where id=$1`, [id])).rows[0];
+    expect(row.local_part).toBe("newname");
+    expect((await db.query(`select 1 from received_emails where mailbox_id=$1`, [id])).rows.length).toBe(1);
+    await expect(box("oldname", "1 hour")).rejects.toThrow();
+    await expect(db.query(`select rename_mailbox($1,'alice',$2)`, [id, dom])).rejects.toThrow();
   });
 
   it("RLS: anon ditolak, user hanya melihat profilnya", async () => {
