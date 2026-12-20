@@ -2,22 +2,27 @@ import { z } from "zod";
 import { decrypt } from "@/lib/crypto";
 import { ApiError, ok, rateLimit, requireMailbox, route, uuid } from "@/lib/server/api";
 import { db, must } from "@/lib/server/db";
+import { proxyImages } from "@/lib/server/image-proxy";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 export const GET = route<Ctx>(async (req, { params }) => {
-  await rateLimit(req, "read", 120, 60);
-  const box = await requireMailbox(req);
-  const id = uuid((await params).id);
-  // Filter mailbox_id = isolasi antar-inbox.
-  const m = must(await db().from("received_emails")
-    .select("id,sender_address,sender_name,subject_enc,text_enc,html_enc,received_at,read_at,email_attachments(id,filename,size_bytes)")
-    .eq("id", id).eq("mailbox_id", box.id).maybeSingle());
+  const [, box, { id: rawId }] = await Promise.all([rateLimit(req, "read", 120, 60), requireMailbox(req), params]);
+  const id = uuid(rawId);
+  // Filter mailbox_id = isolasi antar-inbox. Select dan tandai-dibaca berjalan bersamaan agar cepat.
+  const [found, mark] = await Promise.all([
+    db().from("received_emails")
+      .select("id,sender_address,sender_name,subject_enc,text_enc,html_enc,received_at,email_attachments(id,filename,size_bytes)")
+      .eq("id", id).eq("mailbox_id", box.id).maybeSingle(),
+    db().from("received_emails").update({ read_at: new Date().toISOString() }).eq("id", id).eq("mailbox_id", box.id).is("read_at", null),
+  ]);
+  const m = must(found);
+  must(mark);
   if (!m) throw new ApiError(404, "NOT_FOUND", "Email tidak ditemukan");
-  if (!m.read_at) must(await db().from("received_emails").update({ read_at: new Date().toISOString() }).eq("id", id));
+  const html = decrypt(m.html_enc);
   return ok({
     id: m.id, from: m.sender_address, fromName: m.sender_name, receivedAt: m.received_at,
-    subject: decrypt(m.subject_enc), text: decrypt(m.text_enc), html: decrypt(m.html_enc),
+    subject: decrypt(m.subject_enc), text: decrypt(m.text_enc), html: html ? proxyImages(html) : html,
     attachments: m.email_attachments.map((a) => ({ id: a.id, filename: a.filename, size: a.size_bytes })),
   });
 });

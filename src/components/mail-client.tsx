@@ -2,16 +2,16 @@
 import { Bell, BellOff, Copy, Inbox, MailOpen, OctagonAlert, RefreshCw, Search, Star, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { Message, Summary } from "@/lib/client";
-import { initialOf, toneOf } from "@/lib/avatar";
 import { extractCode } from "@/lib/extract";
+import { Avatar } from "./avatar";
 import { MessageView } from "./message-view";
 
 type Folder = "inbox" | "unread" | "starred" | "spam";
 export type Patch = { starred?: boolean; spam?: boolean };
 type Props = {
-  mails: Summary[] | null; fresh: Set<string>; live: boolean; sound: boolean; open: Message | null;
+  mails: Summary[] | null; fresh: Set<string>; sound: boolean; open: Message | null;
   token: string; busy: boolean;
-  onToggleSound(): void; onRefresh(): void; onOpen(id: string): void; onClose(): void;
+  onToggleSound(): void; onRefresh(): void; onOpen(id: string): void; onPrefetch(id: string): void; onClose(): void;
   onDelete(ids: string[]): void; onPatch(ids: string[], patch: Patch): void; onCopyCode(code: string): void; onError(e: unknown): void;
 };
 
@@ -71,7 +71,6 @@ export function MailClient(p: Props) {
                   <Search size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 opacity-60" />
                   <input className="field w-full !pl-9" placeholder="Cari email" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Cari email" />
                 </label>
-                {p.live && <span className="hidden items-center gap-1.5 text-xs text-emerald-600 sm:flex dark:text-emerald-300"><span className="live-dot" />Live</span>}
                 <button className="btn !px-3" onClick={p.onToggleSound} aria-label={p.sound ? "Matikan bunyi" : "Nyalakan bunyi"} aria-pressed={p.sound}>{p.sound ? <Bell size={15} /> : <BellOff size={15} />}</button>
                 <button className="btn !px-3" onClick={p.onRefresh} aria-label="Refresh"><RefreshCw size={15} /></button>
               </div>
@@ -111,11 +110,11 @@ export function MailClient(p: Props) {
                     return (
                       <li key={m.id} className={`mail-line ${m.read ? "read" : ""} ${sel.has(m.id) ? "selected" : ""} ${p.fresh.has(m.id) ? "mail-new" : ""}`}>
                         <input type="checkbox" className="chk hidden sm:block" checked={sel.has(m.id)} onChange={() => flip(m.id)} aria-label="Pilih email" />
-                        <span className={`avatar sm:hidden ${toneOf(m.from)}`}>{initialOf(m)}</span>
+                        <Avatar from={m.from} fromName={m.fromName} />
                         <button className="star" onClick={() => p.onPatch([m.id], { starred: !m.starred })} aria-label={m.starred ? "Hapus bintang" : "Beri bintang"} aria-pressed={m.starred}>
                           <Star size={16} className={m.starred ? "fill-amber-400 text-amber-400" : ""} />
                         </button>
-                        <button className="min-w-0 flex-1 text-left sm:flex sm:items-center sm:gap-4" onClick={() => p.onOpen(m.id)}>
+                        <button className="min-w-0 flex-1 text-left sm:flex sm:items-center sm:gap-4" onClick={() => p.onOpen(m.id)} onPointerEnter={() => p.onPrefetch(m.id)} onTouchStart={() => p.onPrefetch(m.id)}>
                           <span className={`block truncate sm:w-44 sm:shrink-0 ${m.read ? "" : "font-bold"}`}>{m.fromName || m.from}</span>
                           <span className="block min-w-0 truncate sm:flex-1">
                             <span className={m.read ? "" : "font-bold"}>{m.subject || "(tanpa subjek)"}</span>

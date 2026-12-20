@@ -40,10 +40,11 @@ export function TempMail() {
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [now, setNow] = useState(0);
-  const [live, setLive] = useState(false);
   const [sound, setSound] = useState(false);
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const seen = useRef<Set<string> | null>(null);
+  const cache = useRef(new Map<string, Message>());
+  const inflight = useRef(new Map<string, Promise<Message>>());
   const baseTitle = useRef("");
   const soundRef = useRef(false);
   const box = boxes.find((b) => b.token === active);
@@ -121,7 +122,7 @@ export function TempMail() {
     setMails(null);
     setOpen(null);
     seen.current = null;
-    setLive(false);
+    cache.current.clear(); inflight.current.clear();
     if (!token || !channelKey) return;
     void refresh();
     const poll = setInterval(() => { if (!document.hidden) void refresh(); }, 8000);
@@ -129,7 +130,7 @@ export function TempMail() {
     document.addEventListener("visibilitychange", onVis);
     const channel = supabase?.channel(channelKey)
       .on("broadcast", { event: "new-email" }, () => { notify("Email baru masuk"); void refresh(); })
-      .subscribe((st) => setLive(st === "SUBSCRIBED"));
+      .subscribe();
     return () => { clearInterval(poll); document.removeEventListener("visibilitychange", onVis); if (channel) void supabase?.removeChannel(channel); };
   }, [token, channelKey, refresh, notify]);
 
@@ -190,13 +191,31 @@ export function TempMail() {
     throw new Error("Gagal mengacak alamat, coba lagi");
   });
 
-  const read = (id: string) => run(async () => {
-    setOpen(await api<Message>(`/messages/${id}`, token));
+  // Ambil isi email sekali; permintaan yang sedang berjalan dipakai bersama.
+  const load = (id: string) => {
+    const hit = inflight.current.get(id);
+    if (hit) return hit;
+    const pr = api<Message>(`/messages/${id}`, token).then((m) => { cache.current.set(id, m); return m; })
+      .finally(() => inflight.current.delete(id));
+    inflight.current.set(id, pr);
+    return pr;
+  };
+  // Disentuh/di-hover = mulai mengambil lebih awal, jadi saat diklik isinya sudah siap.
+  const prefetch = (id: string) => { if (token && !cache.current.has(id)) load(id).catch(() => {}); };
+
+  // Buka langsung: kerangka email tampil seketika dari ringkasan, isinya menyusul.
+  const read = (id: string) => {
+    const s = mails?.find((x) => x.id === id);
+    const cached = cache.current.get(id);
+    setOpen(cached ?? { id, from: s?.from ?? "", fromName: s?.fromName ?? null, subject: s?.subject ?? "", receivedAt: s?.receivedAt ?? new Date().toISOString(),
+      text: s?.preview ?? "", html: "", loading: true, attachments: [] });
     setMails((m) => m?.map((x) => (x.id === id ? { ...x, read: true } : x)) ?? m);
-  });
+    if (!cached) load(id).then((full) => setOpen((cur) => (cur?.id === id ? full : cur))).catch((e) => { setOpen(null); fail(e); });
+  };
 
   const removeMany = (ids: string[]) => run(async () => {
     await Promise.all(ids.map((id) => api(`/messages/${id}`, token, { method: "DELETE" })));
+    ids.forEach((id) => cache.current.delete(id));
     setOpen(null);
     await refresh();
   });
@@ -283,8 +302,8 @@ export function TempMail() {
       </section>
 
       {box && (
-        <MailClient mails={mails} fresh={fresh} live={live} sound={sound} open={open} token={box.token} busy={busy}
-          onToggleSound={toggleSound} onRefresh={() => void refresh()} onOpen={(id) => void read(id)} onClose={() => setOpen(null)}
+        <MailClient mails={mails} fresh={fresh} sound={sound} open={open} token={box.token} busy={busy}
+          onToggleSound={toggleSound} onRefresh={() => void refresh()} onOpen={read} onPrefetch={prefetch} onClose={() => setOpen(null)}
           onDelete={(ids) => void removeMany(ids)} onPatch={(ids, patch) => void patchMails(ids, patch)} onCopyCode={copyText} onError={fail} />
       )}
       {toast && <div role="status" className="fixed inset-x-4 bottom-4 z-10 mx-auto max-w-sm card !rounded-2xl !py-3 text-center text-sm font-medium">{toast}</div>}

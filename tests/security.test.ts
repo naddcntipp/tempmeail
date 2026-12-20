@@ -1,3 +1,4 @@
+import { proxyImages } from "../src/lib/server/image-proxy";
 import { describe, expect, it } from "vitest";
 import { sign } from "../worker/index";
 import { isAllowedLocalPart, randomLocalPart } from "../src/lib/address";
@@ -39,8 +40,9 @@ describe("webhook", () => {
 });
 
 describe("keamanan konten", () => {
-  it("membuang script, handler, gambar remote, dan javascript:", () => {
-    const out = sanitizeEmailHtml(`<script>x()</script><img src="https://t.co/p.gif" onerror="x()"><a href="javascript:x()">a</a><form><input></form><p style="background:url(//e)">ok</p>`);
+  it("membuang script, handler, dan javascript:, serta tidak memuat gambar remote langsung", () => {
+    process.env.IP_HASH_SECRET ||= "test-secret-test-secret-test-secret";
+    const out = proxyImages(sanitizeEmailHtml(`<script>x()</script><img src="https://t.co/p.gif" onerror="x()"><a href="javascript:x()">a</a><form><input></form><p style="background:url(//e)">ok</p>`));
     expect(out).not.toMatch(/script|onerror|https:\/\/t\.co|javascript:|<form|<input|url\(/i);
     expect(out).toContain("<p>ok</p>");
   });

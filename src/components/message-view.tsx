@@ -2,13 +2,14 @@
 import { ArrowLeft, Check, Copy, Download, OctagonAlert, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { Message } from "@/lib/client";
-import { initialOf, toneOf } from "@/lib/avatar";
 import { extractCode } from "@/lib/extract";
+import { Avatar } from "./avatar";
 
 
 // CSP memblokir semua permintaan jaringan dari isi email (termasuk tracking pixel).
-const frame = (html: string) =>
-  `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>body{font:14px system-ui;margin:12px;color:#111;background:#fff;word-break:break-word}img{max-width:100%}</style>${html}`;
+// Gambar hanya boleh dari proxy milik sendiri (origin ini), tidak pernah langsung dari pengirim.
+const frame = (html: string, origin: string) =>
+  `<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: ${origin}; style-src 'unsafe-inline'"><style>body{font:14px system-ui;margin:12px;color:#111;background:#fff;word-break:break-word}img{max-width:100%}</style>${html}`;
 
 type Props = {
   message: Message; token: string; starred: boolean; spam: boolean; spamReason: string | null;
@@ -53,22 +54,29 @@ export function MessageView({ message: m, token, starred, spam, spamReason, onSt
           </button>
         </div>
         <div className="flex items-center gap-3">
-          <span className={`avatar h-10 w-10 ${toneOf(m.from)}`}>{initialOf(m)}</span>
+          <Avatar from={m.from} fromName={m.fromName} size={40} />
           <div className="min-w-0 flex-1">
             <p className="truncate"><span className="font-semibold">{m.fromName || m.from}</span>{m.fromName && <span className="text-sm text-slate-600 dark:text-slate-300"> &lt;{m.from}&gt;</span>}</p>
             <p className="text-xs text-slate-600 dark:text-slate-300">kepada saya</p>
           </div>
           <time className="shrink-0 text-right text-xs text-slate-600 dark:text-slate-300">{new Date(m.receivedAt).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</time>
         </div>
-        {code && !spam && (
+        {code && !spam && !m.loading && (
           <button className="btn btn-primary w-full text-base sm:w-auto" onClick={copyCode} aria-label={`Salin kode ${code}`}>
             {copied ? <Check size={16} /> : <Copy size={16} />}{copied ? "Kode disalin" : `Salin kode ${code}`}
           </button>
         )}
-        {m.html ? (
-          <iframe title="Isi email" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={frame(m.html)} className="h-[28rem] w-full rounded-2xl border border-white/60 bg-white shadow-inner dark:border-white/10" />
+        {m.loading ? (
+          <div className="space-y-3 py-2" aria-busy="true" aria-label="Memuat email">
+            <div className="skel-line w-11/12" /><div className="skel-line w-full" /><div className="skel-line w-4/5" /><div className="skel-line w-2/3" />
+          </div>
+        ) : m.html ? (
+          <iframe title="Isi email" sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={frame(m.html, location.origin)} className="h-[28rem] w-full rounded-2xl border border-white/60 bg-white shadow-inner dark:border-white/10" />
         ) : (
           <pre className="font-sans text-sm break-words whitespace-pre-wrap">{m.text}</pre>
+        )}
+        {m.html.includes("/api/v1/img?") && (
+          <p className="text-xs text-slate-600 dark:text-slate-300">Gambar dimuat lewat server kami, jadi alamat IP Anda tidak terlihat pengirim.</p>
         )}
         {m.attachments.length > 0 && (
           <div className="space-y-2">

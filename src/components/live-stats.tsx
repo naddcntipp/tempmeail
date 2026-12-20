@@ -55,7 +55,6 @@ export function LiveStats({ initial }: { initial: PublicStats | null }) {
       <Reveal>
         <div className="mb-4 flex items-center justify-between">
           <h2 id="stat-h" className="flex items-center gap-2 text-xl font-bold"><Globe size={20} />Statistik langsung</h2>
-          <span className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300"><span className="live-dot" />Live · diperbarui tiap 10 detik</span>
         </div>
       </Reveal>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
