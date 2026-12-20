@@ -1,5 +1,6 @@
-import { BellRing, Clock, KeyRound, Layers, Radio, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { BellRing, Clock, KeyRound, Layers, Radio, ShieldCheck, Zap } from "lucide-react";
 import { LiveStats } from "@/components/live-stats";
+import { Logo } from "@/components/logo";
 import { Reveal, RotatingWord } from "@/components/motion";
 import { TempMail } from "@/components/temp-mail";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -43,7 +44,7 @@ export default async function Home() {
     <div className="mx-auto max-w-5xl px-4">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld).replace(/</g, "\\u003c") }} />
       <nav className="flex items-center justify-between py-4">
-        <span className="flex items-center gap-2 text-lg font-bold"><Sparkles size={18} className="text-sky-500" /><span>Temp<span className="text-sky-600 dark:text-sky-300">Mail</span></span></span>
+        <span className="flex items-center gap-2 text-lg font-bold"><Logo size={30} /><span>Temp<span className="text-sky-600 dark:text-sky-300">Mail</span></span></span>
         <ThemeToggle />
       </nav>
       <header className="py-8 text-center">
