@@ -1,6 +1,6 @@
 export type Box = { address: string; createdAt: string; expiresAt: string | null; channel: string; token: string };
-export type Summary = { id: string; from: string; fromName: string | null; subject: string; preview: string; receivedAt: string; read: boolean };
-export type Message = Omit<Summary, "preview" | "read"> & {
+export type Summary = { id: string; from: string; fromName: string | null; subject: string; preview: string; receivedAt: string; read: boolean; starred: boolean; spam: boolean; spamReason: string | null };
+export type Message = Omit<Summary, "preview" | "read" | "starred" | "spam" | "spamReason"> & {
   text: string; html: string; attachments: { id: string; filename: string; size: number }[];
 };
 export type Domain = { id: string; name: string; isDefault: boolean };

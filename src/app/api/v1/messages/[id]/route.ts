@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { decrypt } from "@/lib/crypto";
 import { ApiError, ok, rateLimit, requireMailbox, route, uuid } from "@/lib/server/api";
 import { db, must } from "@/lib/server/db";
@@ -28,4 +29,23 @@ export const DELETE = route<Ctx>(async (req, { params }) => {
   const gone = must(await db().from("received_emails").delete().eq("id", id).eq("mailbox_id", box.id).select("id"));
   if (!gone?.length) throw new ApiError(404, "NOT_FOUND", "Email tidak ditemukan");
   return ok({ deleted: true });
+});
+
+const Patch = z.object({ starred: z.boolean().optional(), spam: z.boolean().optional() })
+  .refine((v) => v.starred !== undefined || v.spam !== undefined);
+
+// Bintang dan folder Spam disimpan di server agar sama di semua perangkat.
+export const PATCH = route<Ctx>(async (req, { params }) => {
+  await rateLimit(req, "write", 120, 60);
+  const box = await requireMailbox(req);
+  const id = uuid((await params).id);
+  const parsed = Patch.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) throw new ApiError(400, "BAD_REQUEST", "Input tidak valid");
+  const { starred, spam } = parsed.data;
+  const update: Record<string, unknown> = {};
+  if (starred !== undefined) update.starred = starred;
+  if (spam !== undefined) { update.is_spam = spam; update.spam_reason = spam ? "Ditandai manual" : null; }
+  const done = must(await db().from("received_emails").update(update).eq("id", id).eq("mailbox_id", box.id).select("id"));
+  if (!done?.length) throw new ApiError(404, "NOT_FOUND", "Email tidak ditemukan");
+  return ok({ updated: true });
 });

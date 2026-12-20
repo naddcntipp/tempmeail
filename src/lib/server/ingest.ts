@@ -2,6 +2,7 @@ import PostalMime from "postal-mime";
 import { encrypt, sha256 } from "../crypto";
 import { InboundError, type InboundMessage } from "../providers";
 import { sanitizeEmailHtml } from "../sanitize";
+import { scoreSpam } from "../spam";
 import { db, must, settings } from "./db";
 
 const DANGEROUS = /\.(exe|scr|bat|cmd|com|msi|js|vbs|ps1|jar|apk|hta|lnk|iso|html?|svg)$/i;
@@ -28,6 +29,7 @@ export async function ingest({ recipient, raw }: InboundMessage) {
   if ((count ?? 0) >= cfg.maxEmails) throw new InboundError(403, "inbox penuh");
 
   const text = mail.text ?? "";
+  const verdict = scoreSpam({ subject: mail.subject ?? "", text });
   const inserted = await db().from("received_emails").insert({
     mailbox_id: box.id,
     dedupe_key: sha256(raw),
@@ -38,6 +40,8 @@ export async function ingest({ recipient, raw }: InboundMessage) {
     text_enc: encrypt(text),
     html_enc: mail.html ? encrypt(sanitizeEmailHtml(mail.html)) : null,
     size_bytes: raw.length,
+    is_spam: verdict.spam,
+    spam_reason: verdict.spam ? verdict.reasons.join(", ").slice(0, 200) : null,
   }).select("id").single();
   if (inserted.error?.code === "23505") return { duplicate: true };
   const email = must(inserted)!;
@@ -57,7 +61,8 @@ export async function ingest({ recipient, raw }: InboundMessage) {
   }
 
   must(await db().from("email_events").insert({ type: "email_received", domain_id: box.domain_id }));
-  // Hanya sinyal "ada email baru"; isi diambil lewat API bertoken.
+  // Spam tidak memicu notifikasi. Hanya sinyal "ada email baru"; isi diambil lewat API bertoken.
+  if (verdict.spam) return { duplicate: false };
   const channel = db().channel(`mailbox:${box.realtime_key}`);
   try {
     await channel.httpSend("new-email", {});

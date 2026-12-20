@@ -1,10 +1,10 @@
 "use client";
-import { Bell, BellOff, Check, Clock, Copy, Inbox, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { Bell, BellOff, Check, Clock, Copy, Inbox, Link2, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { extractCode } from "@/lib/extract";
 import { supabase } from "@/lib/realtime";
 import { api, RequestError, type Box, type Domain, type Message, type Summary } from "@/lib/client";
-import { MessageView } from "./message-view";
+import { MailClient, type Patch } from "./mail-client";
 
 const KEY = "tempmail.boxes";
 const SOUND = "tempmail.sound";
@@ -64,6 +64,17 @@ export function TempMail() {
       setActive(alive[0]?.token ?? "");
     } catch {}
     setReady(true);
+    // Buka inbox yang sama di perangkat lain lewat tautan (token ada di bagian # sehingga tidak dikirim ke server).
+    const link = location.hash.match(/^#inbox=([\w-]{43})$/)?.[1];
+    if (link) {
+      auto.current = true;
+      history.replaceState(null, "", location.pathname + location.search);
+      api<Box>("/mailboxes/me", link).then((b) => {
+        setBoxes((prev) => (prev.some((x) => x.token === link) ? prev : [{ ...b, token: link }, ...prev]));
+        setActive(link);
+        notify("Inbox dibuka di perangkat ini");
+      }).catch((e) => { auto.current = false; fail(e); });
+    }
     try { const on = localStorage.getItem(SOUND) === "1"; setSound(on); soundRef.current = on; } catch {}
     baseTitle.current = document.title;
     const back = () => { if (!document.hidden) document.title = baseTitle.current; };
@@ -86,7 +97,7 @@ export function TempMail() {
       const list = await api<Summary[]>("/mailboxes/me/messages", token);
       if (seen.current) {
         const prev = seen.current;
-        const added = list.filter((m) => !prev.has(m.id));
+        const added = list.filter((m) => !prev.has(m.id) && !m.spam);
         if (added.length) {
           setFresh(new Set(added.map((m) => m.id)));
           setTimeout(() => setFresh(new Set()), 4000);
@@ -157,11 +168,23 @@ export function TempMail() {
     setMails((m) => m?.map((x) => (x.id === id ? { ...x, read: true } : x)) ?? m);
   });
 
-  const removeMail = (id: string) => run(async () => {
-    await api(`/messages/${id}`, token, { method: "DELETE" });
+  const removeMany = (ids: string[]) => run(async () => {
+    await Promise.all(ids.map((id) => api(`/messages/${id}`, token, { method: "DELETE" })));
     setOpen(null);
     await refresh();
   });
+
+  // Bintang/Spam disimpan di server. Tampilan diperbarui dulu (optimistic), lalu disinkronkan.
+  const patchMails = async (ids: string[], patch: Patch) => {
+    setMails((m) => m?.map((x) => (ids.includes(x.id) ? { ...x, ...patch } : x)) ?? m);
+    try {
+      await Promise.all(ids.map((id) => api(`/messages/${id}`, token, { method: "PATCH", body: JSON.stringify(patch) })));
+      if (patch.spam !== undefined) notify(patch.spam ? "Dipindah ke Spam" : "Dipindah ke Kotak masuk");
+    } catch (e) { fail(e); await refresh(); }
+  };
+
+  const copyLink = () => navigator.clipboard.writeText(`${location.origin}/#inbox=${token}`)
+    .then(() => notify("Tautan disalin. Siapa pun yang punya tautan ini bisa membaca inbox, jangan dibagikan."), fail);
 
   const copyText = (text: string) => navigator.clipboard.writeText(text).then(() => notify("Kode disalin"), fail);
   const toggleSound = () => {
@@ -214,6 +237,7 @@ export function TempMail() {
                 <code key={box.address} className="addr addr-in">{box.address}</code>
                 <button className="btn btn-primary" aria-label="Salin" onClick={() => navigator.clipboard.writeText(box.address).then(() => notify("Alamat disalin"), fail)}><Copy size={16} /></button>
                 <button className="btn" aria-label="Ganti alamat" onClick={startEdit} disabled={!domains.length}><Pencil size={16} /></button>
+                <button className="btn" aria-label="Salin tautan untuk perangkat lain" title="Buka di perangkat lain" onClick={copyLink}><Link2 size={16} /></button>
               </div>
             )}
             <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -237,41 +261,9 @@ export function TempMail() {
       </section>
 
       {box && (
-        <section className="card">
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-semibold"><Inbox size={18} />Inbox{live && <span className="flex items-center gap-1.5 text-xs font-normal text-emerald-600 dark:text-emerald-300"><span className="live-dot" />Live</span>}</h2>
-            <div className="flex gap-2">
-              <button className="btn" onClick={toggleSound} aria-label={sound ? "Matikan bunyi" : "Nyalakan bunyi"} aria-pressed={sound}>{sound ? <Bell size={14} /> : <BellOff size={14} />}</button>
-              <button className="btn" onClick={() => void refresh()} aria-label="Refresh"><RefreshCw size={14} /></button>
-            </div>
-          </div>
-          {open ? (
-            <MessageView message={open} token={box.token} onBack={() => setOpen(null)} onDelete={() => removeMail(open.id)} onError={fail} />
-          ) : mails === null ? (
-            <div className="space-y-2">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-14" />)}</div>
-          ) : mails.length === 0 ? (
-            <p className="py-10 text-center text-slate-600 dark:text-slate-300">Menunggu email masuk…</p>
-          ) : (
-            <ul className="space-y-1">
-              {mails.map((m) => {
-                const code = extractCode(`${m.subject} ${m.preview}`);
-                return (
-                  <li key={m.id} className={`mail-row flex gap-2 ${fresh.has(m.id) ? "mail-new" : ""}`}>
-                    <button className="min-w-0 flex-1 text-left" onClick={() => read(m.id)}>
-                      <span className="flex justify-between gap-2 text-sm">
-                        <span className={`truncate ${m.read ? "" : "font-bold"}`}>{m.fromName || m.from}</span>
-                        <time className="shrink-0 text-slate-600 dark:text-slate-300">{new Date(m.receivedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</time>
-                      </span>
-                      <span className="block truncate">{m.subject || "(tanpa subjek)"}</span>
-                      <span className="block truncate text-sm text-slate-600 dark:text-slate-300">{m.preview}</span>
-                    </button>
-                    {code && <button className="code-chip" onClick={() => copyText(code)} aria-label={`Salin kode ${code}`}><Copy size={12} />{code}</button>}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+        <MailClient mails={mails} fresh={fresh} live={live} sound={sound} open={open} token={box.token} busy={busy}
+          onToggleSound={toggleSound} onRefresh={() => void refresh()} onOpen={(id) => void read(id)} onClose={() => setOpen(null)}
+          onDelete={(ids) => void removeMany(ids)} onPatch={(ids, patch) => void patchMails(ids, patch)} onCopyCode={copyText} onError={fail} />
       )}
       {toast && <div role="status" className="fixed inset-x-4 bottom-4 z-10 mx-auto max-w-sm card !rounded-2xl !py-3 text-center text-sm font-medium">{toast}</div>}
     </main>

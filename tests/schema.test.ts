@@ -14,7 +14,7 @@ const db = new PGlite();
 
 beforeAll(async () => {
   await db.exec(stubs);
-  for (const f of ["0001_init", "0002_admin", "0003_unlimited", "0004_rename", "0005_reclaim", "0006_public_stats"]) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
+  for (const f of ["0001_init", "0002_admin", "0003_unlimited", "0004_rename", "0005_reclaim", "0006_public_stats", "0007_folders"]) await db.exec(readFileSync(`supabase/migrations/${f}.sql`, "utf8"));
   await db.exec(`insert into domains (name,status,is_active,is_default) values ('mail.example.com','verified',true,true)`);
 });
 
@@ -94,6 +94,15 @@ describe("migration", () => {
     await db.exec(`set role anon`);
     await expect(db.query(`select public_stats()`)).rejects.toThrow();
     await db.exec(`reset role`);
+  });
+
+  it("kolom folder: bintang dan spam default false, bisa diubah", async () => {
+    const id = (await box("folder-test", "1 hour")).rows[0].id;
+    await db.query(`insert into received_emails (mailbox_id,dedupe_key,sender_address,size_bytes) values ($1,'f1','a@b.co',1)`, [id]);
+    const r = (await db.query<{ starred: boolean; is_spam: boolean }>(`select starred,is_spam from received_emails where dedupe_key='f1'`)).rows[0];
+    expect([r.starred, r.is_spam]).toEqual([false, false]);
+    await db.exec(`update received_emails set is_spam = true, spam_reason = 'x', starred = true where dedupe_key='f1'`);
+    expect((await db.query(`select 1 from received_emails where dedupe_key='f1' and is_spam and starred`)).rows.length).toBe(1);
   });
 
   it("RLS: anon ditolak, user hanya melihat profilnya", async () => {
