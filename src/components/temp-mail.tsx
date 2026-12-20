@@ -8,6 +8,7 @@ import { MailClient, type Patch } from "./mail-client";
 
 const KEY = "tempmail.boxes";
 const SOUND = "tempmail.sound";
+const HISTORY = 10; // inbox lama yang masih diingat di perangkat ini
 const NAME_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 const rnd = (n: number) => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
 const randomName = () => Array.from({ length: 10 }, () => NAME_CHARS[rnd(NAME_CHARS.length)]).join("");
@@ -64,7 +65,7 @@ export function TempMail() {
     try {
       const saved: Box[] = JSON.parse(localStorage.getItem(KEY) ?? "[]");
       const alive = saved.filter((b) => !b.expiresAt || Date.parse(b.expiresAt) > Date.now());
-      setBoxes(alive.slice(0, 1)); // satu inbox per perangkat
+      setBoxes(alive.slice(0, HISTORY));
       setActive(alive[0]?.token ?? "");
     } catch {}
     setReady(true);
@@ -74,7 +75,7 @@ export function TempMail() {
       auto.current = true;
       history.replaceState(null, "", location.pathname + location.search);
       api<Box>("/mailboxes/me", link).then((b) => {
-        setBoxes([{ ...b, token: link }]);
+        setBoxes((prev) => [{ ...b, token: link }, ...prev.filter((x) => x.token !== link)].slice(0, HISTORY));
         setActive(link);
         notify("Inbox dibuka di perangkat ini");
       }).catch((e) => { auto.current = false; fail(e); });
@@ -143,7 +144,7 @@ export function TempMail() {
     const b = await api<Box>("/mailboxes", undefined, {
       method: "POST", body: "{}",
     });
-    setBoxes([b]);
+    setBoxes((prev) => [b, ...prev].slice(0, HISTORY));
     setActive(b.token);
     setEditing(false);
   });
@@ -168,21 +169,25 @@ export function TempMail() {
     void run(async () => {
       await api("/mailboxes/me", token, { method: "DELETE" });
       const b = await api<Box>("/mailboxes", undefined, { method: "POST", body: "{}" });
-      setBoxes([b]); setActive(b.token); setEditing(false); setOpen(null);
+      setBoxes((prev) => [b, ...prev.filter((x) => x.token !== token)].slice(0, HISTORY)); setActive(b.token); setEditing(false); setOpen(null);
     });
   };
 
-  // Acak username dan domain. Inbox, token, dan semua pesan tetap sama.
+  // Pindah ke inbox lain. Tiap alamat punya inbox sendiri, jadi tampilan inbox ikut berganti.
+  const adopt = (b: Box) => {
+    setBoxes((prev) => [b, ...prev.filter((x) => x.token !== b.token)].slice(0, HISTORY));
+    setActive(b.token); setEditing(false); setOpen(null);
+  };
+
+  // Acak username dan domain: alamat baru dengan inbox kosong.
   const shuffle = () => run(async () => {
     const cur = box?.address.split("@")[1];
     for (let i = 0; i < 4; i++) {
       const pool = domains.filter((d) => d.name !== cur);
-      const d = (pool.length ? pool : domains)[rnd((pool.length ? pool : domains).length)];
+      const list = pool.length ? pool : domains;
       try {
-        const next = await api<Box>("/mailboxes/me", token, { method: "PATCH", body: JSON.stringify({ localPart: randomName(), domainId: d.id }) });
-        setBoxes((prev) => prev.map((b) => (b.token === active ? { ...b, address: next.address } : b)));
-        setEditing(false);
-        notify("Alamat diacak, pesan tetap aman");
+        adopt(await api<Box>("/mailboxes", undefined, { method: "POST", body: JSON.stringify({ localPart: randomName(), domainId: list[rnd(list.length)].id }) }));
+        notify("Alamat baru, inbox baru");
         return;
       } catch (e) {
         if (!(e instanceof RequestError && e.code === "TAKEN")) throw e;
@@ -249,13 +254,16 @@ export function TempMail() {
   };
 
   const saveEdit = () => run(async () => {
-    const next = await api<Box>("/mailboxes/me", token, {
-      method: "PATCH", body: JSON.stringify({ localPart: editName.trim(), domainId: editDomain || undefined }),
-    });
-    // Token & channel tetap sama, jadi pesan tidak di-reset.
-    setBoxes((prev) => prev.map((b) => (b.token === active ? { ...b, address: next.address } : b)));
-    setEditing(false);
-    notify("Alamat diubah, pesan tetap aman");
+    const dom = domains.find((d) => d.id === editDomain) ?? domains[0];
+    const name = editName.trim().toLowerCase();
+    if (!dom || !name) return;
+    const address = `${name}@${dom.name}`;
+    if (address === box?.address) { setEditing(false); return; }
+    // Alamat yang pernah dipakai di perangkat ini: kembalikan inbox-nya beserta isinya.
+    const old = boxes.find((b) => b.address === address);
+    if (old) { adopt(old); notify("Inbox alamat ini dikembalikan"); return; }
+    adopt(await api<Box>("/mailboxes", undefined, { method: "POST", body: JSON.stringify({ localPart: name, domainId: dom.id }) }));
+    notify("Alamat baru, inbox baru");
   });
 
   const unlimited = !!box && !box.expiresAt;

@@ -11,7 +11,7 @@ import { getPublicStats } from "@/lib/server/stats";
 export const revalidate = 60;
 
 const steps = [
-  ["Buat alamat", "Alamat dibuat otomatis. Klik ikon pena untuk mengganti username atau domain."],
+  ["Buat alamat", "Alamat dibuat otomatis. Tekan Acak atau Custom untuk alamat lain; tiap alamat punya inbox sendiri."],
   ["Pakai di mana perlu", "Salin alamat untuk pendaftaran atau uji coba."],
   ["Baca di sini", "Email dan kode verifikasi muncul otomatis, tanpa refresh."],
 ];
@@ -21,7 +21,7 @@ const perks = [
   { icon: KeyRound, t: "Salin kode OTP", d: "Kode verifikasi dideteksi, cukup satu klik untuk menyalin." },
   { icon: BellRing, t: "Notifikasi", d: "Judul tab dan bunyi opsional saat ada email baru." },
   { icon: ShieldCheck, t: "Privasi terjaga", d: "Gambar eksternal dan script di email diblokir." },
-  { icon: Layers, t: "Multi domain", d: "Ganti username atau domain tanpa kehilangan pesan." },
+  { icon: Layers, t: "Multi domain", d: "Pilih domain dan username sendiri, atau biarkan acak." },
 ];
 const faq = [
   ["Bisa untuk mengirim email?", "Tidak. Layanan ini hanya menerima."],
