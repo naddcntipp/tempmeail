@@ -1,5 +1,5 @@
 "use client";
-import { Bell, BellOff, Check, Clock, Copy, Inbox, Link2, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { Bell, BellOff, Check, Clock, Copy, Inbox, Link2, Pencil, Plus, RefreshCw, Shuffle, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { extractCode } from "@/lib/extract";
 import { supabase } from "@/lib/realtime";
@@ -8,6 +8,9 @@ import { MailClient, type Patch } from "./mail-client";
 
 const KEY = "tempmail.boxes";
 const SOUND = "tempmail.sound";
+const NAME_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
+const rnd = (n: number) => { const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; };
+const randomName = () => Array.from({ length: 10 }, () => NAME_CHARS[rnd(NAME_CHARS.length)]).join("");
 
 function beep() {
   try {
@@ -60,7 +63,7 @@ export function TempMail() {
     try {
       const saved: Box[] = JSON.parse(localStorage.getItem(KEY) ?? "[]");
       const alive = saved.filter((b) => !b.expiresAt || Date.parse(b.expiresAt) > Date.now());
-      setBoxes(alive);
+      setBoxes(alive.slice(0, 1)); // satu inbox per perangkat
       setActive(alive[0]?.token ?? "");
     } catch {}
     setReady(true);
@@ -70,7 +73,7 @@ export function TempMail() {
       auto.current = true;
       history.replaceState(null, "", location.pathname + location.search);
       api<Box>("/mailboxes/me", link).then((b) => {
-        setBoxes((prev) => (prev.some((x) => x.token === link) ? prev : [{ ...b, token: link }, ...prev]));
+        setBoxes([{ ...b, token: link }]);
         setActive(link);
         notify("Inbox dibuka di perangkat ini");
       }).catch((e) => { auto.current = false; fail(e); });
@@ -139,7 +142,7 @@ export function TempMail() {
     const b = await api<Box>("/mailboxes", undefined, {
       method: "POST", body: "{}",
     });
-    setBoxes((prev) => [b, ...prev]);
+    setBoxes([b]);
     setActive(b.token);
     setEditing(false);
   });
@@ -158,10 +161,34 @@ export function TempMail() {
     notify("Masa aktif diperpanjang");
   });
 
+  // Hapus inbox ini beserta emailnya, lalu langsung dibuatkan inbox baru (tetap satu per perangkat).
   const removeBox = () => {
-    if (!confirm(`Hapus ${box?.address} beserta semua emailnya?`)) return;
-    void run(async () => { await api("/mailboxes/me", token, { method: "DELETE" }); drop(token!); });
+    if (!confirm(`Hapus ${box?.address} beserta semua emailnya? Inbox baru akan dibuat.`)) return;
+    void run(async () => {
+      await api("/mailboxes/me", token, { method: "DELETE" });
+      const b = await api<Box>("/mailboxes", undefined, { method: "POST", body: "{}" });
+      setBoxes([b]); setActive(b.token); setEditing(false); setOpen(null);
+    });
   };
+
+  // Acak username dan domain. Inbox, token, dan semua pesan tetap sama.
+  const shuffle = () => run(async () => {
+    const cur = box?.address.split("@")[1];
+    for (let i = 0; i < 4; i++) {
+      const pool = domains.filter((d) => d.name !== cur);
+      const d = (pool.length ? pool : domains)[rnd((pool.length ? pool : domains).length)];
+      try {
+        const next = await api<Box>("/mailboxes/me", token, { method: "PATCH", body: JSON.stringify({ localPart: randomName(), domainId: d.id }) });
+        setBoxes((prev) => prev.map((b) => (b.token === active ? { ...b, address: next.address } : b)));
+        setEditing(false);
+        notify("Alamat diacak, pesan tetap aman");
+        return;
+      } catch (e) {
+        if (!(e instanceof RequestError && e.code === "TAKEN")) throw e;
+      }
+    }
+    throw new Error("Gagal mengacak alamat, coba lagi");
+  });
 
   const read = (id: string) => run(async () => {
     setOpen(await api<Message>(`/messages/${id}`, token));
@@ -236,20 +263,15 @@ export function TempMail() {
               <div className="flex items-center gap-2">
                 <code key={box.address} className="addr addr-in">{box.address}</code>
                 <button className="btn btn-primary" aria-label="Salin" onClick={() => navigator.clipboard.writeText(box.address).then(() => notify("Alamat disalin"), fail)}><Copy size={16} /></button>
-                <button className="btn" aria-label="Ganti alamat" onClick={startEdit} disabled={!domains.length}><Pencil size={16} /></button>
-                <button className="btn" aria-label="Salin tautan untuk perangkat lain" title="Buka di perangkat lain" onClick={copyLink}><Link2 size={16} /></button>
-              </div>
+                <button className="btn" aria-label="Salin tautan untuk perangkat lain" title="Buka inbox ini di perangkat lain" onClick={copyLink}><Link2 size={16} /></button>
+                              </div>
             )}
             <div className="flex flex-wrap items-center gap-2 text-sm">
               {!unlimited && <span className={`flex items-center gap-1 ${left ? "text-emerald-600" : "text-rose-500"}`}><Clock size={14} />{left ? `Aktif ${clock}` : "Kedaluwarsa"}</span>}
               {!unlimited && <button className="btn" onClick={extend} disabled={busy || !left}>Perpanjang</button>}
+              <button className="btn" onClick={shuffle} disabled={busy || !domains.length}><Shuffle size={14} />Acak</button>
+              <button className="btn" onClick={startEdit} disabled={busy || editing || !domains.length}><Pencil size={14} />Custom</button>
               <button className="btn" onClick={removeBox} disabled={busy}><Trash2 size={14} />Hapus</button>
-              <button className="btn" onClick={create} disabled={busy || !domains.length}><Plus size={14} />Email baru</button>
-              {boxes.length > 1 && (
-                <select className="field" value={active} onChange={(e) => { setActive(e.target.value); setEditing(false); }} aria-label="Pindah inbox">
-                  {boxes.map((b) => <option key={b.token} value={b.token}>{b.address}</option>)}
-                </select>
-              )}
             </div>
           </>
         ) : (

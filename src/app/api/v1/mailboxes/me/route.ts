@@ -14,7 +14,7 @@ export const GET = route(async (req) => {
 // Ganti alamat tanpa menghapus email/token.
 export const PATCH = route(async (req) => {
   const cfg = await settings();
-  await rateLimit(req, "rename", cfg.createPerHour, 3600);
+  await rateLimit(req, "rename", Math.max(cfg.createPerHour, 30), 3600);
   const box = await requireMailbox(req);
   const parsed = Patch.safeParse(await req.json().catch(() => null));
   if (!parsed.success) throw new ApiError(400, "BAD_REQUEST", "Input tidak valid");
