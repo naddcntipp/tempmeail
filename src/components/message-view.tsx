@@ -1,6 +1,8 @@
 "use client";
-import { ArrowLeft, Download, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, Download, Trash2 } from "lucide-react";
+import { useState } from "react";
 import type { Message } from "@/lib/client";
+import { extractCode } from "@/lib/extract";
 
 // CSP memblokir semua permintaan jaringan dari isi email (termasuk tracking pixel).
 const frame = (html: string) =>
@@ -9,6 +11,10 @@ const frame = (html: string) =>
 type Props = { message: Message; token: string; onBack(): void; onDelete(): void; onError(e: unknown): void };
 
 export function MessageView({ message: m, token, onBack, onDelete, onError }: Props) {
+  const code = extractCode(`${m.subject} ${m.text}`);
+  const [copied, setCopied] = useState(false);
+  const copyCode = () => code && navigator.clipboard.writeText(code).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, onError);
+
   async function download(id: string, filename: string) {
     try {
       const res = await fetch(`/api/v1/messages/${m.id}/attachments/${id}`, { headers: { authorization: `Bearer ${token}` } });
@@ -25,6 +31,11 @@ export function MessageView({ message: m, token, onBack, onDelete, onError }: Pr
         <button className="btn" onClick={onBack}><ArrowLeft size={14} />Kembali</button>
         <button className="btn" onClick={onDelete}><Trash2 size={14} />Hapus</button>
       </div>
+      {code && (
+        <button className="btn btn-primary w-full text-base" onClick={copyCode} aria-label={`Salin kode ${code}`}>
+          {copied ? <Check size={16} /> : <Copy size={16} />}{copied ? "Kode disalin" : `Salin kode ${code}`}
+        </button>
+      )}
       <h3 className="text-lg font-semibold break-words">{m.subject || "(tanpa subjek)"}</h3>
       <p className="text-sm break-all text-slate-600 dark:text-slate-300">{m.fromName} &lt;{m.from}&gt; · {new Date(m.receivedAt).toLocaleString("id-ID")}</p>
       {m.html ? (

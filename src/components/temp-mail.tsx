@@ -1,14 +1,28 @@
 "use client";
-import { createClient } from "@supabase/supabase-js";
-import { Check, Clock, Copy, Inbox, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
+import { Bell, BellOff, Check, Clock, Copy, Inbox, Pencil, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { extractCode } from "@/lib/extract";
+import { supabase } from "@/lib/realtime";
 import { api, RequestError, type Box, type Domain, type Message, type Summary } from "@/lib/client";
 import { MessageView } from "./message-view";
 
 const KEY = "tempmail.boxes";
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const pub = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-const supabase = url && pub ? createClient(url, pub, { auth: { persistSession: false } }) : null;
+const SOUND = "tempmail.sound";
+
+function beep() {
+  try {
+    const C = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!C) return;
+    const ctx = new C();
+    [880, 1175].forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + i * 0.12;
+      o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.15, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      o.start(t); o.stop(t + 0.2);
+    });
+    setTimeout(() => void ctx.close(), 700);
+  } catch {}
+}
 
 export function TempMail() {
   const [boxes, setBoxes] = useState<Box[]>([]);
@@ -23,6 +37,12 @@ export function TempMail() {
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [now, setNow] = useState(0);
+  const [live, setLive] = useState(false);
+  const [sound, setSound] = useState(false);
+  const [fresh, setFresh] = useState<Set<string>>(new Set());
+  const seen = useRef<Set<string> | null>(null);
+  const baseTitle = useRef("");
+  const soundRef = useRef(false);
   const box = boxes.find((b) => b.token === active);
   const token = box?.token;
   const channelKey = box?.channel;
@@ -44,10 +64,14 @@ export function TempMail() {
       setActive(alive[0]?.token ?? "");
     } catch {}
     setReady(true);
+    try { const on = localStorage.getItem(SOUND) === "1"; setSound(on); soundRef.current = on; } catch {}
+    baseTitle.current = document.title;
+    const back = () => { if (!document.hidden) document.title = baseTitle.current; };
+    document.addEventListener("visibilitychange", back);
     api<Domain[]>("/domains").then(setDomains).catch(fail);
     setNow(Date.now());
     const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", back); };
   }, [fail]);
 
   useEffect(() => {
@@ -60,6 +84,17 @@ export function TempMail() {
     if (!token) return;
     try {
       const list = await api<Summary[]>("/mailboxes/me/messages", token);
+      if (seen.current) {
+        const prev = seen.current;
+        const added = list.filter((m) => !prev.has(m.id));
+        if (added.length) {
+          setFresh(new Set(added.map((m) => m.id)));
+          setTimeout(() => setFresh(new Set()), 4000);
+          if (document.hidden) document.title = `(${added.length}) Email baru · ${baseTitle.current}`;
+          if (soundRef.current) beep();
+        }
+      }
+      seen.current = new Set(list.map((m) => m.id));
       setMails(list);
     } catch (e) {
       if (e instanceof RequestError && e.code === "EXPIRED") drop(token);
@@ -71,6 +106,8 @@ export function TempMail() {
   useEffect(() => {
     setMails(null);
     setOpen(null);
+    seen.current = null;
+    setLive(false);
     if (!token || !channelKey) return;
     void refresh();
     const poll = setInterval(() => { if (!document.hidden) void refresh(); }, 8000);
@@ -78,7 +115,7 @@ export function TempMail() {
     document.addEventListener("visibilitychange", onVis);
     const channel = supabase?.channel(channelKey)
       .on("broadcast", { event: "new-email" }, () => { notify("Email baru masuk"); void refresh(); })
-      .subscribe();
+      .subscribe((st) => setLive(st === "SUBSCRIBED"));
     return () => { clearInterval(poll); document.removeEventListener("visibilitychange", onVis); if (channel) void supabase?.removeChannel(channel); };
   }, [token, channelKey, refresh, notify]);
 
@@ -126,6 +163,14 @@ export function TempMail() {
     await refresh();
   });
 
+  const copyText = (text: string) => navigator.clipboard.writeText(text).then(() => notify("Kode disalin"), fail);
+  const toggleSound = () => {
+    const on = !sound;
+    setSound(on); soundRef.current = on;
+    try { localStorage.setItem(SOUND, on ? "1" : "0"); } catch {}
+    if (on) beep();
+  };
+
   const startEdit = () => {
     if (!box) return;
     const [local, host] = box.address.split("@");
@@ -166,13 +211,13 @@ export function TempMail() {
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <code className="addr">{box.address}</code>
+                <code key={box.address} className="addr addr-in">{box.address}</code>
                 <button className="btn btn-primary" aria-label="Salin" onClick={() => navigator.clipboard.writeText(box.address).then(() => notify("Alamat disalin"), fail)}><Copy size={16} /></button>
                 <button className="btn" aria-label="Ganti alamat" onClick={startEdit} disabled={!domains.length}><Pencil size={16} /></button>
               </div>
             )}
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className={`flex items-center gap-1 ${unlimited || left ? "text-emerald-600" : "text-rose-500"}`}><Clock size={14} />{unlimited ? "Tanpa batas waktu" : left ? `Aktif ${clock}` : "Kedaluwarsa"}</span>
+              {!unlimited && <span className={`flex items-center gap-1 ${left ? "text-emerald-600" : "text-rose-500"}`}><Clock size={14} />{left ? `Aktif ${clock}` : "Kedaluwarsa"}</span>}
               {!unlimited && <button className="btn" onClick={extend} disabled={busy || !left}>Perpanjang</button>}
               <button className="btn" onClick={removeBox} disabled={busy}><Trash2 size={14} />Hapus</button>
               <button className="btn" onClick={create} disabled={busy || !domains.length}><Plus size={14} />Email baru</button>
@@ -194,8 +239,11 @@ export function TempMail() {
       {box && (
         <section className="card">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-semibold"><Inbox size={18} />Inbox</h2>
-            <button className="btn" onClick={() => void refresh()} aria-label="Refresh"><RefreshCw size={14} /></button>
+            <h2 className="flex items-center gap-2 font-semibold"><Inbox size={18} />Inbox{live && <span className="flex items-center gap-1.5 text-xs font-normal text-emerald-600 dark:text-emerald-300"><span className="live-dot" />Live</span>}</h2>
+            <div className="flex gap-2">
+              <button className="btn" onClick={toggleSound} aria-label={sound ? "Matikan bunyi" : "Nyalakan bunyi"} aria-pressed={sound}>{sound ? <Bell size={14} /> : <BellOff size={14} />}</button>
+              <button className="btn" onClick={() => void refresh()} aria-label="Refresh"><RefreshCw size={14} /></button>
+            </div>
           </div>
           {open ? (
             <MessageView message={open} token={box.token} onBack={() => setOpen(null)} onDelete={() => removeMail(open.id)} onError={fail} />
@@ -205,18 +253,22 @@ export function TempMail() {
             <p className="py-10 text-center text-slate-600 dark:text-slate-300">Menunggu email masuk…</p>
           ) : (
             <ul className="space-y-1">
-              {mails.map((m) => (
-                <li key={m.id}>
-                  <button className="mail-row" onClick={() => read(m.id)}>
-                    <span className="flex justify-between gap-2 text-sm">
-                      <span className={`truncate ${m.read ? "" : "font-bold"}`}>{m.fromName || m.from}</span>
-                      <time className="shrink-0 text-slate-400">{new Date(m.receivedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</time>
-                    </span>
-                    <span className="block truncate">{m.subject || "(tanpa subjek)"}</span>
-                    <span className="block truncate text-sm text-slate-600 dark:text-slate-300">{m.preview}</span>
-                  </button>
-                </li>
-              ))}
+              {mails.map((m) => {
+                const code = extractCode(`${m.subject} ${m.preview}`);
+                return (
+                  <li key={m.id} className={`mail-row flex gap-2 ${fresh.has(m.id) ? "mail-new" : ""}`}>
+                    <button className="min-w-0 flex-1 text-left" onClick={() => read(m.id)}>
+                      <span className="flex justify-between gap-2 text-sm">
+                        <span className={`truncate ${m.read ? "" : "font-bold"}`}>{m.fromName || m.from}</span>
+                        <time className="shrink-0 text-slate-600 dark:text-slate-300">{new Date(m.receivedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}</time>
+                      </span>
+                      <span className="block truncate">{m.subject || "(tanpa subjek)"}</span>
+                      <span className="block truncate text-sm text-slate-600 dark:text-slate-300">{m.preview}</span>
+                    </button>
+                    {code && <button className="code-chip" onClick={() => copyText(code)} aria-label={`Salin kode ${code}`}><Copy size={12} />{code}</button>}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
